@@ -88,7 +88,7 @@ async function fetchMatches(config) {
       score,
       status: match.status,
       stage,
-      venue: match.venue || '欧洲杯球场',
+      venue: match.venue || undefined, // API 没给球场就不写 LOCATION，别编一个假球场名
       note
     };
   });

@@ -12,7 +12,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { buildICalendar } = require('./core/ical-builder');
+const { buildICalendar, normalizeICalendar } = require('./core/ical-builder');
 
 const COMPETITIONS_DIR = path.join(__dirname, 'competitions');
 const DIST_DIR = path.join(__dirname, '../dist');
@@ -53,11 +53,20 @@ async function main() {
     fs.mkdirSync(DIST_DIR, { recursive: true });
   }
 
+  // 构建前清理上一次的产物：禁用的赛事旧 .ics 否则会留在 dist 里继续被订阅
+  // 只删构建产物（*.ics、index.html、CNAME），不动 dist 下的其他文件（如 dist 占位文件）
+  for (const fileName of fs.readdirSync(DIST_DIR)) {
+    if (fileName.endsWith('.ics') || fileName === 'index.html' || fileName === 'CNAME') {
+      fs.unlinkSync(path.join(DIST_DIR, fileName));
+    }
+  }
+
   // 1. 递归扫描获取所有赛事模块路径
   const compDirs = findAllCompetitionDirs(COMPETITIONS_DIR);
 
   if (compDirs.length === 0) {
-    console.warn('⚠️ competitions/ 目录下未扫描到任何包含 config.json 的赛事模块！');
+    console.error('⚠️ competitions/ 目录下未扫描到任何包含 config.json 的赛事模块！');
+    process.exitCode = 1;
     return;
   }
 
@@ -92,6 +101,7 @@ async function main() {
           name: config.name || folderName,
           outputFile,
           upcoming: true,
+          note: config.note,
           order: config.order
         });
         successCount++;
@@ -103,9 +113,7 @@ async function main() {
         const possibleArchiveFiles = [
           config.archiveFile,
           `${folderName}.ics`,
-          `${folderName}-archive.ics`,
-          'world-cup.ics',
-          'euro.ics'
+          `${folderName}-archive.ics`
         ].filter(Boolean);
 
         let foundArchivePath = null;
@@ -121,7 +129,9 @@ async function main() {
         }
 
         if (foundArchivePath) {
-          fs.copyFileSync(foundArchivePath, outputPath);
+          // 归档文件是旧版构建器生成的，直接复制会把超长行带出去，规范化后再发布
+          const archiveText = fs.readFileSync(foundArchivePath, 'utf-8');
+          fs.writeFileSync(outputPath, normalizeICalendar(archiveText), 'utf-8');
           console.log(`  📦 [静态归档] 成功复制归档文件: ${actualArchiveFileName} -> dist/${outputFile}`);
           
           generatedCompetitions.push({
@@ -191,9 +201,9 @@ async function main() {
   // 2. 智能动态排序逻辑 (Live > Upcoming > Archived，同状态按年份排序)
   if (generatedCompetitions.length > 0) {
     generatedCompetitions.sort((a, b) => {
-      // ① 手动指定 order 权重最高 (数字越小越靠前)
-      if (a.order !== undefined || b.order !== undefined) {
-        return (a.order ?? 99) - (b.order ?? 99);
+      // ① 只有双方都手动指定了 order 时才按 order 排，否则 order 会把状态/年份逻辑整个 bypass 掉
+      if (a.order !== undefined && b.order !== undefined) {
+        return a.order - b.order;
       }
 
       // ② 状态优先级权重：🟢 实时 (0) > ⏳ 待定 (1) > 📦 归档 (2)
@@ -222,10 +232,31 @@ async function main() {
     });
 
     generateIndexHtml(generatedCompetitions);
+
+    // 生成 CNAME：自定义域名 calendar.wuyra.com 靠它绑定，缺了它部署后域名会掉
+    fs.writeFileSync(path.join(DIST_DIR, 'CNAME'), 'calendar.wuyra.com\n', 'utf-8');
   }
 
   console.log(`\n----------------------------------------`);
   console.log(`🏁 [CalendarHub] 全量构建完成！成功: ${successCount} 个, 失败: ${failCount} 个`);
+
+  // 有模块构建失败时以非零退出码结束：否则 Actions 会显示成功并照常部署，
+  // 一份缺了 live 赛事的产物会把旧的 .ics 覆盖掉
+  if (failCount > 0) {
+    console.error(`💥 [CalendarHub] ${failCount} 个模块构建失败，本次产物不部署。`);
+    process.exitCode = 1;
+  }
+}
+
+/**
+ * 转义 HTML 特殊字符：赛事名、文件名来自 config.json，直接拼进 HTML 会破坏结构
+ */
+function escapeHtml(text) {
+  return String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 /**
@@ -233,16 +264,19 @@ async function main() {
  */
 function generateIndexHtml(competitions) {
   const htmlPath = path.join(DIST_DIR, 'index.html');
+  // 北京时间（UTC+8）展示，订阅者一眼能看出这份日历新不新鲜
+  const buildTime = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false });
 
   const cardsHtml = competitions.map(comp => {
     let badge = '';
     let actionsHtml = '';
+    const noteHtml = comp.note ? `<p class="note">${escapeHtml(comp.note)}</p>` : '';
 
     if (comp.upcoming) {
       badge = `<span class="badge badge-upcoming">⏳ 赛程待定</span>`;
       actionsHtml = `
         <button class="btn btn-disabled" disabled>
-          🔒 预选赛/抽签中 · 暂未开放订阅
+          🔒 暂未开放订阅
         </button>
       `;
     } else if (comp.archived) {
@@ -274,12 +308,13 @@ function generateIndexHtml(competitions) {
     }
 
     return `
-      <div class="card" data-filename="${comp.outputFile}">
+      <div class="card" data-filename="${escapeHtml(comp.outputFile)}">
         <div class="card-header">
-          <h3>${comp.name}</h3>
+          <h3>${escapeHtml(comp.name)}</h3>
           ${badge}
         </div>
-        <p class="file-info">订阅文件：<code>${comp.outputFile}</code></p>
+        <p class="file-info">订阅文件：<code>${escapeHtml(comp.outputFile)}</code></p>
+        ${noteHtml}
         <div class="card-actions">
           ${actionsHtml}
         </div>
@@ -416,6 +451,20 @@ function generateIndexHtml(competitions) {
       font-family: monospace;
     }
 
+    .note {
+      font-size: 0.875rem;
+      color: var(--text-muted);
+      margin-bottom: 1.25rem;
+      line-height: 1.5;
+    }
+
+    footer {
+      margin-top: 2.5rem;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
     .card-actions {
       display: flex;
       flex-direction: column;
@@ -491,6 +540,8 @@ function generateIndexHtml(competitions) {
   <main class="container">
     ${cardsHtml}
   </main>
+
+  <footer>最后更新：${buildTime}（北京时间）</footer>
 
   <div id="toast" class="toast">已复制订阅链接到剪贴板！</div>
 

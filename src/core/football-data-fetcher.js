@@ -4,7 +4,7 @@
  */
 const { fetchJsonWithRetry } = require('./http-client');
 
-async function fetchFootballDataMatches(config, teamMapperFn, defaultVenue = '球场') {
+async function fetchFootballDataMatches(config, teamMapperFn, defaultVenue) {
   const apiKey = process.env.FOOTBALL_DATA_API_KEY;
   const competitionCode = config.competitionCode;
   const url = `https://api.football-data.org/v4/competitions/${competitionCode}/matches`;
