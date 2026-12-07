@@ -45,7 +45,27 @@ const TEAM_MAP = {
   'Bosnia and Herzegovina': '🇧🇦 波黑',
   'Israel': '🇮🇱 以色列',
   'Montenegro': '🇲🇪 黑山',
-  'North Macedonia': '🇲🇰 北马其顿'
+  'North Macedonia': '🇲🇰 北马其顿',
+
+  // 2028 欧洲杯预选赛其余参赛队（2026-12-06 抽签分组补齐，54 队全覆盖）
+  'Faroe Islands': '🇫🇴 法罗群岛',
+  'Estonia': '🇪🇪 爱沙尼亚',
+  'Latvia': '🇱🇻 拉脱维亚',
+  'Malta': '🇲🇹 马耳他',
+  'Andorra': '🇦🇩 安道尔',
+  'Gibraltar': '🇬🇮 直布罗陀',
+  'Liechtenstein': '🇱🇮 列支敦士登',
+  'Kazakhstan': '🇰🇿 哈萨克斯坦',
+  'Moldova': '🇲🇩 摩尔多瓦',
+  'Belarus': '🇧🇾 白俄罗斯',
+  'Cyprus': '🇨🇾 塞浦路斯',
+  'Azerbaijan': '🇦🇿 阿塞拜疆',
+  'Lithuania': '🇱🇹 立陶宛',
+  'Luxembourg': '🇱🇺 卢森堡',
+  'San Marino': '🇸🇲 圣马力诺',
+  'Kosovo': '🇽🇰 科索沃',
+  'Armenia': '🇦🇲 亚美尼亚',
+  'Bulgaria': '🇧🇬 保加利亚'
 };
 
 /**
