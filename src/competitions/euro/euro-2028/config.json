@@ -1,7 +1,8 @@
 {
+  "enabled": true,
   "id": "euro-2028",
   "name": "2028 英国&爱尔兰欧洲杯 ⚽🇪🇺",
-  "enabled": true,
-  "upcoming": true,
-  "outputFile": "euro-2028.ics"
+  "note": "抽签已结束（2026-12-06）· 预选赛 2027-03-26 开打 · 12 组分组见 README",
+  "outputFile": "euro-2028.ics",
+  "upcoming": true
 }
